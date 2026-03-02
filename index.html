@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Glass OS - Roleplay</title>
+    <style>
+        /* =========================================
+           1. 全局样式与变量
+           ========================================= */
+        :root {
+            --bg-color: #f7f7f7;
+            --text-color: #1a1a1a;
+            --text-secondary: rgba(0, 0, 0, 0.5);
+            --accent-color: #07c160; 
+            --danger-color: #fa5151;
+            --item-hover: rgba(0, 0, 0, 0.05);
+            --header-bg: #ededed;
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            margin: 0; padding: 0;
+            height: 100vh; width: 100vw;
+            background: #e0e0e0;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+            color: var(--text-color);
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+        }
+
+        input, textarea, select { font-family: inherit; user-select: auto; }
+        ::-webkit-scrollbar { width: 0; }
+        ::placeholder { color: rgba(0, 0, 0, 0.3); }
+
+        /* =========================================
+           2. 移动端容器
+           ========================================= */
+        #mobile-wrapper {
+            width: 100%; 
+            height: 100%;
+            max-width: 480px; 
+            background: #ffffff;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0,0,0,0.1);
+        }
+
+        .wallpaper {
+            position: absolute; inset: 0;
+            background-size: cover; background-position: center; z-index: 0;
+        }
+
+        /* =========================================
+           3. 通用组件 & OS 结构
+           ========================================= */
+        .glass-btn { cursor: pointer; transition: 0.2s; }
+        .glass-btn:active { transform: scale(0.95); opacity: 0.8; }
+
+        #app-container {
+            position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+            overflow: hidden; z-index: 10;
+        }
+
+        .screen {
+            position: absolute; inset: 0;
+            display: flex; flex-direction: column;
+            opacity: 0; pointer-events: none;
+            transform: scale(0.95);
+            transition: all 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            background: #ffffff; /* 确保不透底 */
+        }
+        .screen.active {
+            opacity: 1; pointer-events: auto; transform: scale(1); z-index: 10;
+        }
+        /* 主屏幕需要透明以便看到壁纸 */
+        #home-screen { background: transparent; }
+
+        .app-grid { padding: 80px 30px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
+        .app-icon-wrapper { display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; }
+        .app-icon { width: 62px; height: 62px; border-radius: 18px; display: flex; justify-content: center; align-items: center; background: rgba(255,255,255,0.9); box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .app-name { font-size: 11px; opacity: 0.9; color: var(--text-color); font-weight: 500; text-shadow: 0 1px 2px rgba(255,255,255,0.8); }
+
+        /* =========================================
+           4. 仿微信应用布局
+           ========================================= */
+        #chat-app { background: #ffffff; }
+
+        /* 顶部 Header */
+        .wechat-header {
+            height: 54px; display: flex; align-items: center; justify-content: space-between;
+            padding: 0 16px; padding-top: env(safe-area-inset-top, 0px);
+            background: var(--header-bg); border-bottom: 1px solid #ddd;
+            z-index: 50; flex-shrink: 0;
+        }
+        .wechat-title { font-size: 17px; font-weight: 600; color: var(--text-color); }
+        .wechat-content { flex: 1; overflow-y: auto; position: relative; background: #ffffff; }
+
+        /* 底部导航栏 */
+        .wechat-tabbar {
+            height: 60px; padding-bottom: env(safe-area-inset-bottom, 15px); 
+            background: #f7f7f7; border-top: 1px solid #ddd; 
+            display: flex; justify-content: space-around; align-items: center; 
+            z-index: 50; flex-shrink: 0;
+        }
+        .tab-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-secondary); font-size: 10px; cursor: pointer; }
+        .tab-item.active { color: var(--accent-color); }
+        .tab-icon svg { width: 24px; height: 24px; }
+
+        .tab-page { display: none; height: 100%; overflow-y: auto; }
+        .tab-page.show { display: block; animation: fadeIn 0.2s; }
+        @keyframes fadeIn { from{opacity:0;} to{opacity:1;} }
+
+        /* 列表项样式 */
+        .list-item { display: flex; align-items: center; padding: 12px 16px; gap: 12px; background: #ffffff; border-bottom: 1px solid rgba(0,0,0,0.05); cursor: pointer; }
+        .list-item:active { background: var(--item-hover); }
+        .avatar { width: 48px; height: 48px; border-radius: 6px; background-size: cover; background-position: center; background-color: #ddd; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; color: #888; }
+        .item-info { flex: 1; min-width: 0; }
+        .item-title { font-size: 16px; color: var(--text-color); margin-bottom: 4px; font-weight: 500; }
+        .item-subtitle { font-size: 13px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        
+        .discover-row { display: flex; justify-content: space-between; align-items: center; padding: 15px 16px; background: #ffffff; margin-bottom: 1px; cursor: pointer; border-bottom: 1px solid #eee; }
+        .discover-row:active { background: var(--item-hover); }
+
+        /* --- 子页面 (滑动层) --- */
+        .sub-page {
+            position: absolute; inset: 0; 
+            background: #ffffff; /* 纯色彻底防止叠字穿透 */
+            z-index: 100; display: flex; flex-direction: column;
+            transform: translateX(100%); transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        .sub-page.active { transform: translateX(0); }
+
+        /* 聊天室 */
+        .chat-list-area { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; background: #ededed; }
+        .chat-msg-row { display: flex; gap: 10px; margin-bottom: 15px; }
+        .chat-msg-row.left { flex-direction: row; }
+        .chat-msg-row.right { flex-direction: row-reverse; }
+        .msg-bubble { max-width: 70%; padding: 10px 14px; border-radius: 6px; font-size: 15px; line-height: 1.5; word-wrap: break-word; position:relative; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+        .msg-bubble.left { background: #ffffff; border: 1px solid #e0e0e0; border-top-left-radius: 0; }
+        .msg-bubble.right { background: #95ec69; color: #1a1a1a; border: 1px solid #89d961; border-top-right-radius: 0; }
+
+        .chat-input-box { background: #f7f7f7; padding: 10px 15px 20px 15px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid #ddd; }
+        .chat-input-row { display: flex; gap: 10px; align-items: flex-end; }
+        #chat-input { flex: 1; background: #ffffff; border: 1px solid #ddd; border-radius: 4px; padding: 10px; color: var(--text-color); outline: none; font-size: 16px; resize: none; max-height: 100px; }
+        .send-btn { padding: 0 12px; height: 42px; border-radius: 4px; background: var(--accent-color); color: #fff; border: none; font-size: 14px; font-weight: 600; }
+
+        /* 表单样式 */
+        .form-group { padding: 0 20px; margin-top: 20px; }
+        .form-input, .form-select { width: 100%; padding: 12px; background: #f9f9f9; border: 1px solid #ddd; border-radius: 6px; color: var(--text-color); margin-bottom: 15px; outline: none; box-sizing: border-box; font-size: 14px; }
+        textarea.form-input { resize: none; height: 100px; }
+        .settings-label { color: var(--text-secondary); font-size: 12px; margin-bottom: 5px; display: block; font-weight:500; }
+        .profile-action-btn { display: block; width: 90%; margin: 15px auto; padding: 12px; background: var(--accent-color); color: white; text-align: center; border-radius: 6px; font-weight: 600; text-decoration: none; cursor: pointer; border: none; font-size: 16px; box-shadow: 0 4px 10px rgba(7, 193, 96, 0.2); }
+        .settings-card { background: #f9f9f9; border: 1px solid #eee; border-radius: 12px; padding: 15px; margin-bottom: 15px; }
+
+        .mask-badge { display:inline-block; padding:2px 6px; background:rgba(0,0,0,0.05); border-radius:4px; font-size:11px; color:var(--text-secondary); margin-left:8px; vertical-align:middle; }
+    </style>
+</head>
+<body>
+
+<div id="mobile-wrapper">
+    <div class="wallpaper"></div>
+    <div id="app-container">
+
+        <!-- === 1. 主屏幕 === -->
+        <div id="home-screen" class="screen active">
+            <div class="app-grid">
+                <div class="app-icon-wrapper" onclick="openApp('settings')">
+                    <div class="app-icon glass-btn">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#666" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                    </div>
+                    <span class="app-name">系统设置</span>
+                </div>
+                <div class="app-icon-wrapper" onclick="openApp('chat')">
+                    <div class="app-icon glass-btn" style="background: #07c160;">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="white"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                    </div>
+                    <span class="app-name">微信</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- === 2. 微信 App === -->
+        <div id="chat-app" class="screen">
+            <div class="wechat-header">
+                <span class="wechat-title" id="tab-title">微信</span>
+                <div class="glass-btn" id="add-contact-btn" onclick="openSubPage('add-friend')" style="display:none; color:var(--text-color);">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="16"></line><line x1="8" y1="12" x2="16" y2="12"></line></svg>
+                </div>
+            </div>
+
+            <div class="wechat-content">
+                <!-- 消息列表 -->
+                <div id="tab-chats" class="tab-page show">
+                    <div id="chat-session-list"></div>
+                </div>
+
+                <!-- 通讯录 -->
+                <div id="tab-contacts" class="tab-page">
+                    <div style="padding: 10px 16px; background:#f7f7f7; color:var(--text-secondary); font-size:12px;">我的角色/联系人 (所有身份通用)</div>
+                    <div id="contact-list-container"></div>
+                </div>
+
+                <!-- 发现 -->
+                <div id="tab-discover" class="tab-page">
+                    <div class="discover-row" style="margin-top:10px;" onclick="openSubPage('moments')">
+                        <div style="display:flex; align-items:center;">
+                            <img src="https://cdn-icons-png.flaticon.com/512/1384/1384031.png" style="width:24px; margin-right:15px; opacity:0.8;">
+                            <span style="font-size:16px;">朋友圈</span>
+                        </div>
+                        <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24" style="color:#aaa"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                    </div>
+                </div>
+
+                <!-- 我 -->
+                <div id="tab-me" class="tab-page">
+                    <div style="background:#ffffff; border-bottom:1px solid #eee; padding:40px 20px 30px 20px; display:flex; gap:15px; align-items:center; margin-bottom:10px;" onclick="openSubPage('mask-list')">
+                        <div id="me-avatar" class="avatar" style="width:64px;height:64px;border-radius:8px;"></div>
+                        <div style="flex:1;">
+                            <h3 id="me-name" style="margin:0; font-size:20px; color:var(--text-color);">用户</h3>
+                            <p id="me-wxid" style="margin:5px 0 0 0; color:var(--text-secondary); font-size:13px;">微信号: wx_id</p>
+                        </div>
+                        <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24" style="color:#aaa"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                    </div>
+                    <div class="discover-row" onclick="openSubPage('mask-list')">
+                        <span style="margin-left:5px;">人设与面具设置 (切换身份/造修罗场)</span>
+                        <svg width="16" height="16" fill="currentColor" viewBox="0 0 24 24" style="color:#aaa"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TabBar -->
+            <div class="wechat-tabbar">
+                <div class="tab-item active" onclick="switchTab('chats', this)">
+                    <div class="tab-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg></div>
+                    <span>微信</span>
+                </div>
+                <div class="tab-item" onclick="switchTab('contacts', this)">
+                    <div class="tab-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg></div>
+                    <span>通讯录</span>
+                </div>
+                <div class="tab-item" onclick="switchTab('discover', this)">
+                    <div class="tab-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm2.12 14.24l-6.36 1.41 1.41-6.36 6.36-1.41-1.41 6.36z"/></svg></div>
+                    <span>发现</span>
+                </div>
+                <div class="tab-item" onclick="switchTab('me', this)">
+                    <div class="tab-icon"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg></div>
+                    <span>我</span>
+                </div>
+            </div>
+
+            <!-- === 子页面集合 === -->
+
+            <!-- 1. 聊天室 -->
+            <div id="sub-chat-room" class="sub-page">
+                <div class="wechat-header">
+                    <div class="glass-btn" onclick="closeSubPage()" style="padding:5px;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    </div>
+                    <span class="wechat-title" id="room-title">聊天</span>
+                    <div style="width:30px; color:var(--text-color);">
+                        <svg width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+                    </div>
+                </div>
+                <div class="chat-list-area" id="room-msgs"></div>
+                <div class="chat-input-box">
+                    <div style="font-size:12px; color:var(--text-secondary); display:flex; justify-content:space-between;">
+                        <span onclick="openSubPage('mask-list')" style="cursor:pointer; color:var(--accent-color); font-weight:600;">
+                            🎭 正在以身份发言: <span id="chat-current-mask-name">我</span> ▾
+                        </span>
+                    </div>
+                    <div class="chat-input-row">
+                        <textarea id="chat-input" rows="1" placeholder="发消息..."></textarea>
+                        <button class="glass-btn send-btn" onclick="sendMsg()">发送</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. 添加联系人 (AI) -->
+            <div id="sub-add-friend" class="sub-page">
+                <div class="wechat-header">
+                    <div class="glass-btn" onclick="closeSubPage()" style="padding:5px; font-size:14px; color:var(--text-color);">取消</div>
+                    <span class="wechat-title">添加 AI 角色</span>
+                    <div class="glass-btn" onclick="saveNewContact()" style="padding:5px; color:var(--accent-color); font-weight:600; font-size:14px;">完成</div>
+                </div>
+                <div style="padding:20px; overflow-y:auto; flex:1;">
+                    <div class="form-group">
+                        <span class="settings-label">角色姓名</span>
+                        <input type="text" id="new-name" class="form-input" placeholder="例如：赛博男神">
+                        <span class="settings-label">头像 URL (可选)</span>
+                        <input type="text" id="new-avatar" class="form-input" placeholder="https://...">
+                        <span class="settings-label">个性签名 (Bio)</span>
+                        <input type="text" id="new-bio" class="form-input" placeholder="展示在通讯录和朋友圈">
+                        <span class="settings-label" style="color:var(--accent-color)">系统 Prompt (AI 人设必填)</span>
+                        <textarea id="new-persona" class="form-input" placeholder="你将扮演..." style="height:150px;"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. AI 详情页 -->
+            <div id="sub-profile" class="sub-page">
+                <div class="wechat-header" style="background:#ffffff; border:none;">
+                    <div class="glass-btn" onclick="closeSubPage()" style="padding:5px;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    </div><div style="width:24px;"></div>
+                </div>
+                <div style="overflow-y:auto; flex:1; background:#ffffff;">
+                    <div style="padding:30px 20px; display:flex; gap:20px; border-bottom:1px solid #eee;">
+                        <div id="p-avatar" class="avatar" style="width:64px;height:64px;"></div>
+                        <div style="flex:1;">
+                            <h2 id="p-name" style="margin:0 0 5px 0; font-size:20px;">Name</h2>
+                        </div>
+                    </div>
+                    <div style="padding:0 20px;">
+                        <div style="border-bottom:1px solid rgba(0,0,0,0.05); padding:15px 0; color:var(--text-secondary); font-size:14px;">
+                            <span style="color:var(--text-color); margin-right:10px;">个性签名</span><span id="p-bio">...</span>
+                        </div>
+                    </div>
+                    <button class="profile-action-btn" onclick="startChatFromProfile()">发消息 (使用当前身份)</button>
+                    <div class="settings-card" style="margin:20px;">
+                        <h4 style="margin:0 0 10px 0; color:var(--text-secondary); font-size:12px;">系统提示词 (不可见于RP)</h4>
+                        <p id="p-persona" style="font-size:13px; line-height:1.4;">...</p>
+                    </div>
+                    <button class="profile-action-btn" style="background:#fff; color:var(--danger-color); border:1px solid var(--danger-color); margin-top:10px;" onclick="deleteContact()">删除此角色</button>
+                </div>
+            </div>
+
+            <!-- 4. 面具管理页 -->
+            <div id="sub-mask-list" class="sub-page">
+                <div class="wechat-header">
+                    <div class="glass-btn" onclick="closeSubPage()" style="padding:5px;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    </div>
+                    <span class="wechat-title">面具与身份管理</span>
+                    <div class="glass-btn" onclick="editMask(null)" style="padding:5px; color:var(--accent-color); font-weight:600; font-size:14px;">+大号</div>
+                </div>
+                <div id="mask-list-container" style="overflow-y:auto; flex:1; padding:15px; background:#f5f5f5;"></div>
+            </div>
+
+            <!-- 5. 编辑面具 -->
+            <div id="sub-mask-edit" class="sub-page">
+                <div class="wechat-header">
+                    <div class="glass-btn" onclick="closeSubPage()" style="padding:5px; font-size:14px;">取消</div>
+                    <span class="wechat-title" id="mask-edit-title">编辑身份</span>
+                    <div class="glass-btn" onclick="saveMask()" style="padding:5px; color:var(--accent-color); font-weight:600; font-size:14px;">保存</div>
+                </div>
+                <div style="padding:20px; overflow-y:auto; flex:1;">
+                    <div class="form-group">
+                        <span class="settings-label">名称 (显示给AI和界面)</span>
+                        <input type="text" id="m-name" class="form-input" placeholder="例如：李雷">
+                        
+                        <span class="settings-label">微信号 (展示用)</span>
+                        <input type="text" id="m-wxid" class="form-input" placeholder="wxid_123">
+                        
+                        <span class="settings-label">头像 (支持上传图片)</span>
+                        <input type="file" accept="image/*" style="margin-bottom:10px; font-size:12px; width:100%; color:var(--text-secondary);" onchange="handleFileUpload(event, 'm-avatar')">
+                        <input type="text" id="m-avatar" class="form-input" placeholder="或输入URL..." style="font-size:12px;">
+                        
+                        <span class="settings-label">朋友圈背景图 (留空为纯白)</span>
+                        <input type="file" accept="image/*" style="margin-bottom:10px; font-size:12px; width:100%; color:var(--text-secondary);" onchange="handleFileUpload(event, 'm-bg')">
+                        <input type="text" id="m-bg" class="form-input" placeholder="或输入URL..." style="font-size:12px;">
+                        
+                        <span class="settings-label" style="color:var(--accent-color)">此身份的系统人设 (AI 读取的用户状态)</span>
+                        <textarea id="m-persona" class="form-input" placeholder="你是一个18岁的大学生，性格内向... (作为 User 侧的 Prompt 注入)" style="height:120px;"></textarea>
+                        
+                        <span class="settings-label" style="color:var(--danger-color); margin-top:30px; font-weight:bold;">🔥 修罗场与剧透设定 (针对此身份)</span>
+                        <select id="m-expose-level" class="form-select" style="border-color:var(--danger-color); font-weight:bold;">
+                            <option value="0">🤫 严格保密 (AI不知道你有其他身份)</option>
+                            <option value="1">🎭 掉马甲 (AI会发现你的其他马甲身份)</option>
+                            <option value="2">📱 查手机 (掉马甲 + AI能看你其他身份和别人的聊天)</option>
+                        </select>
+                        <p style="font-size:12px; color:var(--text-secondary); margin-top:-10px; line-height:1.4;">提示：建小号试探男友选【严格保密】。想让AI发现你背着他开小号撩别人，把大号或小号设为【查手机】，AI会直接暴走！</p>
+
+                    </div>
+                    <button id="m-delete-btn" class="profile-action-btn" style="background:#fff; border:1px solid var(--danger-color); color:var(--danger-color); margin-top:20px; display:none;" onclick="deleteMask()">删除该身份</button>
+                </div>
+            </div>
+
+            <!-- 6. 朋友圈 -->
+            <div id="sub-moments" class="sub-page">
+                <div class="wechat-header" style="background:transparent; border:none; position:absolute; top:0; left:0; right:0; z-index:100;">
+                    <div class="glass-btn" onclick="closeSubPage()" style="padding:5px; background:rgba(0,0,0,0.3); border-radius:50%; width:30px; height:30px; display:flex; justify-content:center; align-items:center;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    </div>
+                    <div class="glass-btn" onclick="openPostMoment()" style="padding:5px; background:rgba(0,0,0,0.3); border-radius:50%; width:30px; height:30px; display:flex; justify-content:center; align-items:center;">
+                        <svg width="20" height="20" fill="none" stroke="white" stroke-width="2" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </div>
+                </div>
+                <div style="overflow-y:auto; flex:1; background:#ffffff;" id="moments-list"></div>
+            </div>
+
+           <!-- 7. 发送朋友圈 -->
+            <div id="sub-post-moment" class="sub-page">
+                <div class="wechat-header">
+                    <div class="glass-btn" onclick="closeSubPage()" style="padding:5px; font-size:14px;">取消</div>
+                    <span class="wechat-title" id="post-moment-title">发动态</span>
+                    <div class="glass-btn" onclick="saveMoment()" style="padding:5px; color:var(--accent-color); font-weight:600; font-size:14px;">发表</div>
+                </div>
+                <div style="padding:20px; overflow-y:auto; flex:1;">
+                    <div style="font-size:12px; color:var(--text-secondary); margin-bottom:10px;">
+                        以身份 <strong id="post-moment-maskname" style="color:var(--accent-color);">我</strong> 发表
+                    </div>
+                    <textarea id="moment-content" class="form-input" style="height:100px; background:transparent; border:none; padding:0; font-size:16px;" placeholder="这一刻的想法..."></textarea>
+                    
+                    <!-- 附加图片 -->
+                    <div style="margin-bottom: 20px;">
+                        <img id="moment-img-preview" style="max-width: 120px; max-height: 120px; display: none; border-radius: 4px; margin-bottom: 10px; object-fit: cover;">
+                        <span class="settings-label">添加图片</span>
+                        <input type="file" accept="image/*" id="moment-img-upload" style="font-size:12px; width:100%; color:var(--text-secondary);" onchange="handleMomentImage(event)">
+                        <input type="hidden" id="moment-img-b64">
+                    </div>
+
+                    <!-- 可见性设置 (海王核心) -->
+                    <div style="border-top: 1px solid #eee; padding-top: 15px;">
+                        <span class="settings-label">谁可以看 (查手机修罗场玩法核心)</span>
+                        <select id="moment-visibility" class="form-select" onchange="toggleMomentContacts()">
+                            <option value="all">公开 (所有人可见)</option>
+                            <option value="only">部分可见 (仅选中的人可见)</option>
+                            <option value="except">不给谁看 (选中的人不可见)</option>
+                            <option value="private">私密 (仅自己可见)</option>
+                        </select>
+                        <div id="moment-contacts-container" style="display:none; background:#f9f9f9; padding:10px; border-radius:6px; border:1px solid #ddd; max-height:150px; overflow-y:auto;">
+                            <!-- JS 动态渲染联系人复选框 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        <!-- === 3. API 设置 App === -->
+        <div id="settings-app" class="screen">
+            <div class="wechat-header">
+                <div class="glass-btn" onclick="goHome()" style="padding: 5px;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </div>
+                <span class="wechat-title">系统与 API 设置</span><div style="width:24px"></div>
+            </div>
+            <div class="settings-content" style="padding:20px; overflow-y:auto; height:calc(100% - 50px); background:#f5f5f5;">
+                <div class="settings-card">
+                    <h3 style="margin:0 0 15px 0; color:var(--accent-color);">壁纸设置 (个性化)</h3>
+                    <span class="settings-label">主页与应用背景图 (全局)</span>
+                    <input type="file" accept="image/*" style="margin-bottom:15px; font-size:12px; width:100%; color:var(--text-secondary);" onchange="handleFileUpload(event, 'cfg-home-bg')">
+                    <input type="text" id="cfg-home-bg" class="form-input" style="display:none;">
+                    <span class="settings-label">聊天页面背景图 (局部)</span>
+                    <input type="file" accept="image/*" style="margin-bottom:15px; font-size:12px; width:100%; color:var(--text-secondary);" onchange="handleFileUpload(event, 'cfg-chat-bg')">
+                    <input type="text" id="cfg-chat-bg" class="form-input" style="display:none;">
+                </div>
+                <div class="settings-card">
+                    <h3 style="margin:0 0 15px 0; color:var(--accent-color);">大模型 API 配置</h3>
+                    <span class="settings-label">API 地址 (Base URL)</span>
+                    <input type="text" id="cfg-url" class="form-input" placeholder="https://api.openai.com/v1">
+                    <span class="settings-label">API Key</span>
+                    <input type="password" id="cfg-key" class="form-input" placeholder="sk-...">
+                    <span class="settings-label">模型名称 (Model)</span>
+                    <input type="text" id="cfg-model" class="form-input" placeholder="gpt-3.5-turbo">
+                    <div style="display:flex; justify-content:space-between; margin-top:10px;">
+                        <span class="settings-label">温度 (随机性): <span id="temp-val" style="color:var(--text-color); font-weight:600;">1.00</span></span>
+                    </div>
+                    <input type="range" id="cfg-temp" min="0.05" max="2.0" step="0.05" value="1.0" oninput="document.getElementById('temp-val').innerText = parseFloat(this.value).toFixed(2)">
+                </div>
+                <button class="profile-action-btn" onclick="saveConfig()">保存系统配置</button>
+                <div style="text-align:center; margin-top:30px;">
+                    <button class="glass-btn" style="color:var(--danger-color); background:transparent; border:none; padding:10px;" onclick="resetAllData()">⚠️ 清空所有数据并重置</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+    // ============================================
+    // 1. 数据结构 & 初始化
+    // ============================================
+    const DEFAULT_CONFIG = {
+        baseUrl: "https://api.openai.com/v1", apiKey: "", model: "gpt-3.5-turbo", temperature: 1.0, homeBg: "", chatBg: ""
+    };
+
+    let contacts =[]; 
+    // 会话数据结构升级！ key: "maskId::charId"
+    let chatSessions = {}; 
+    let config = { ...DEFAULT_CONFIG };
+    
+    // 面具（用户人设）系统
+    let myMasks =[]; 
+    let currentMaskId = null;
+    let userMoments =[]; // { id, maskId/charId, isUser, content, time }
+
+    let currentChatId = null; // 当前正在聊天的 AI 角色 ID
+    let viewingContactId = null;
+    let pageStack =[]; 
+
+    window.onload = () => {
+        loadData();
+        applyBackgrounds();
+        renderContacts();
+        updateMaskIndicators();
+        renderSessionList();
+    };
+
+    // ============================================
+    // 2. 数据与全局管理
+    // ============================================
+    function loadData() {
+        const savedCfg = localStorage.getItem('glass_airp_config');
+        if (savedCfg) config = { ...DEFAULT_CONFIG, ...JSON.parse(savedCfg) };
+        document.getElementById('cfg-url').value = config.baseUrl;
+        document.getElementById('cfg-key').value = config.apiKey;
+        document.getElementById('cfg-model').value = config.model;
+        document.getElementById('cfg-temp').value = config.temperature || 1.0;
+        document.getElementById('temp-val').innerText = parseFloat(config.temperature || 1.0).toFixed(2);
+        document.getElementById('cfg-home-bg').value = config.homeBg || "";
+        document.getElementById('cfg-chat-bg').value = config.chatBg || "";
+
+        contacts = JSON.parse(localStorage.getItem('glass_airp_contacts') || '[]');
+        userMoments = JSON.parse(localStorage.getItem('glass_airp_moments') || '[]');
+        
+        // 读取面具，兼容旧数据
+        myMasks = JSON.parse(localStorage.getItem('glass_airp_masks') || '[]');
+        if (myMasks.length === 0) {
+            myMasks =[{
+                id: 'm_' + Date.now(), name: '大号(默认)', wxid: 'user_001',
+                avatar: '', momentsBg: '', persona: '一个普通的打工人，性格温和。',
+                isAlt: false, parentId: null, exposeLevel: 0
+            }];
+            localStorage.setItem('glass_airp_masks', JSON.stringify(myMasks));
+        } else {
+            // 兼容补充 exposeLevel 字段
+            myMasks.forEach(m => {
+                if (m.exposeLevel === undefined) m.exposeLevel = m.exposedToAI ? 1 : 0;
+            });
+        }
+        
+        const savedMaskId = localStorage.getItem('glass_airp_cur_mask');
+        if (savedMaskId && myMasks.find(m => m.id === savedMaskId)) {
+            currentMaskId = savedMaskId;
+        } else {
+            currentMaskId = myMasks[0].id;
+        }
+
+        // 数据迁移：把旧的 chatSessions (key为charId) 转为新的 (key为 maskId::charId)
+        const oldChats = JSON.parse(localStorage.getItem('glass_airp_chats') || '{}');
+        chatSessions = {};
+        for (let k in oldChats) {
+            if (k.includes('::')) {
+                chatSessions[k] = oldChats[k];
+            } else {
+                chatSessions[myMasks[0].id + "::" + k] = oldChats[k];
+            }
+        }
+    }
+
+    function saveData() {
+        localStorage.setItem('glass_airp_contacts', JSON.stringify(contacts));
+        localStorage.setItem('glass_airp_chats', JSON.stringify(chatSessions));
+        localStorage.setItem('glass_airp_masks', JSON.stringify(myMasks));
+        localStorage.setItem('glass_airp_moments', JSON.stringify(userMoments));
+        localStorage.setItem('glass_airp_cur_mask', currentMaskId);
+    }
+
+    function saveConfig() {
+        config.baseUrl = document.getElementById('cfg-url').value.trim() || DEFAULT_CONFIG.baseUrl;
+        config.apiKey = document.getElementById('cfg-key').value.trim();
+        config.model = document.getElementById('cfg-model').value.trim() || DEFAULT_CONFIG.model;
+        config.temperature = parseFloat(document.getElementById('cfg-temp').value);
+        config.homeBg = document.getElementById('cfg-home-bg').value;
+        config.chatBg = document.getElementById('cfg-chat-bg').value;
+        
+        localStorage.setItem('glass_airp_config', JSON.stringify(config));
+        applyBackgrounds();
+        
+        const btn = document.querySelector('#settings-app .profile-action-btn');
+        btn.innerText = "已保存!"; setTimeout(() => btn.innerText = "保存系统配置", 1500);
+    }
+
+    function resetAllData() {
+        if(confirm("确定清空所有联系人、聊天记录、人设面具吗？此操作不可恢复！")) {
+            localStorage.clear(); location.reload();
+        }
+    }
+
+    function applyBackgrounds() {
+        const wp = document.querySelector('.wallpaper');
+        wp.style.backgroundImage = config.homeBg ? `url(${config.homeBg})` : 'none';
+        const chatRoomArea = document.querySelector('.chat-list-area');
+        if (config.chatBg) {
+            chatRoomArea.style.backgroundImage = `url(${config.chatBg})`;
+            chatRoomArea.style.backgroundSize = 'cover';
+        } else {
+            chatRoomArea.style.backgroundImage = 'none';
+            chatRoomArea.style.backgroundColor = '#ededed';
+        }
+    }
+
+    function handleFileUpload(event, inputId) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                let w = img.width, h = img.height;
+                const MAX = 1000;
+                if(w > h && w > MAX) { h *= MAX/w; w = MAX; }
+                else if(h > MAX) { w *= MAX/h; h = MAX; }
+                canvas.width = w; canvas.height = h;
+                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                document.getElementById(inputId).value = canvas.toDataURL('image/jpeg', 0.8);
+            }
+            img.src = e.target.result;
+        }
+        reader.readAsDataURL(file);
+    }
+
+    // ============================================
+    // 3. 导航与手势
+    // ============================================
+    function openApp(appId) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(appId + '-app').classList.add('active');
+        pageStack =[];
+    }
+
+    function goHome() {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById('home-screen').classList.add('active');
+        document.querySelectorAll('.sub-page').forEach(p => p.classList.remove('active'));
+        pageStack =[];
+    }
+
+    function switchTab(tabName, btnEl) {
+        document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('show'));
+        document.getElementById('tab-' + tabName).classList.add('show');
+        document.querySelectorAll('.tab-item').forEach(i => i.classList.remove('active'));
+        btnEl.classList.add('active');
+        
+        let m = getMask(currentMaskId);
+        let chatTitle = m ? `微信 - [${m.name}]` : "微信";
+        
+        const titles = { chats: chatTitle, contacts: "我的角色", discover: "发现", me: "我" };
+        document.getElementById('tab-title').innerText = titles[tabName];
+        document.getElementById('add-contact-btn').style.display = (tabName === 'contacts') ? 'block' : 'none';
+    }
+
+    function openSubPage(id) {
+        document.getElementById('sub-' + id).classList.add('active');
+        pageStack.push(id);
+        if(id === 'moments') renderMoments();
+        if(id === 'mask-list') renderMaskList();
+    }
+
+    function closeSubPage() {
+        if (pageStack.length === 0) return;
+        const id = pageStack.pop();
+        document.getElementById('sub-' + id).classList.remove('active');
+        if (id === 'mask-edit') renderMaskList();
+        if (id === 'mask-list') { 
+            updateMaskIndicators(); 
+            renderSessionList(); 
+            let m = getMask(currentMaskId);
+            if (document.getElementById('tab-chats').classList.contains('show')) {
+                document.getElementById('tab-title').innerText = m ? `微信 - [${m.name}]` : "微信";
+            }
+        }
+    }
+
+    let tStartX = 0, tStartY = 0;
+    document.body.addEventListener('touchstart', e => {
+        tStartX = e.changedTouches[0].clientX;
+        tStartY = e.changedTouches[0].clientY;
+    }, {passive:true});
+
+    document.body.addEventListener('touchend', e => {
+        let tEndX = e.changedTouches[0].clientX;
+        let tEndY = e.changedTouches[0].clientY;
+        let dX = tEndX - tStartX, dY = Math.abs(tEndY - tStartY);
+        if (dY < 50 && Math.abs(dX) > 60) {
+            let width = window.innerWidth;
+            if (width > 480) width = 480; 
+            if (tStartX < 40 && dX > 0) handleGoBack();
+            else if (tStartX > width - 40 && dX < 0) handleGoBack();
+        }
+    });
+
+    function handleGoBack() {
+        if (pageStack.length > 0) closeSubPage();
+        else if (document.querySelector('.screen.active:not(#home-screen)')) goHome();
+    }
+
+    // ============================================
+    // 4. 面具 (User 人设 / 小号) 核心逻辑
+    // ============================================
+    function getMask(id) { return myMasks.find(m => m.id === id); }
+
+    function updateMaskIndicators() {
+        const m = getMask(currentMaskId);
+        if(!m) return;
+        
+        document.getElementById('me-name').innerText = m.name + (m.isAlt ? ' (小号)' : '');
+        document.getElementById('me-wxid').innerText = "微信号: " + m.wxid;
+        const ava = document.getElementById('me-avatar');
+        if (m.avatar) { ava.style.backgroundImage = `url(${m.avatar})`; ava.innerText = ''; }
+        else { ava.style.backgroundImage = 'none'; ava.innerText = m.name[0]; }
+        
+        document.getElementById('chat-current-mask-name').innerText = m.name;
+        document.getElementById('post-moment-maskname').innerText = m.name;
+    }
+
+    function renderMaskList() {
+        const container = document.getElementById('mask-list-container');
+        container.innerHTML = '';
+        
+        const mains = myMasks.filter(m => !m.isAlt);
+        mains.forEach(main => {
+            container.appendChild(createMaskListItem(main));
+            const alts = myMasks.filter(m => m.isAlt && m.parentId === main.id);
+            alts.forEach(alt => {
+                container.appendChild(createMaskListItem(alt, true));
+            });
+        });
+    }
+
+    function createMaskListItem(m, isAlt = false) {
+        const div = document.createElement('div');
+        div.style.background = "#ffffff";
+        div.style.border = "1px solid #ddd";
+        div.style.padding = "15px";
+        div.style.marginBottom = "10px";
+        div.style.borderRadius = "8px";
+        div.style.marginLeft = isAlt ? "30px" : "0";
+        div.style.position = "relative";
+        div.style.boxShadow = "0 2px 5px rgba(0,0,0,0.02)";
+
+        let badge = isAlt ? `<span class="mask-badge">小号</span>` : `<span class="mask-badge" style="background:#07c160; color:#fff;">主身份</span>`;
+        if (m.exposeLevel == 1) badge += `<span class="mask-badge" style="background:rgba(250,81,81,0.1); color:var(--danger-color);">🎭掉马甲</span>`;
+        if (m.exposeLevel == 2) badge += `<span class="mask-badge" style="background:rgba(250,81,81,0.2); color:var(--danger-color);">📱查手机</span>`;
+        
+        let activeBadge = (m.id === currentMaskId) ? `<span style="position:absolute; right:15px; top:15px; color:var(--accent-color); font-weight:bold;">当前使用 ✓</span>` : '';
+
+        div.innerHTML = `
+            ${activeBadge}
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                <div class="avatar" style="width:40px;height:40px; ${m.avatar?`background-image:url(${m.avatar})`:''}">${m.avatar?'':m.name[0]}</div>
+                <div>
+                    <div style="font-size:16px; font-weight:600;">${m.name} ${badge}</div>
+                    <div style="font-size:12px; color:var(--text-secondary);">设定: ${m.persona.substring(0,20)}...</div>
+                </div>
+            </div>
+            <div style="display:flex; gap:10px; margin-top:15px;">
+                <button class="glass-btn" style="flex:1; padding:8px; border:none; background:var(--accent-color); color:white; border-radius:4px;" onclick="switchMask('${m.id}')">使用此身份</button>
+                <button class="glass-btn" style="padding:8px 15px; border:1px solid #ddd; background:#f5f5f5; border-radius:4px;" onclick="editMask('${m.id}')">编辑</button>
+                ${!isAlt ? `<button class="glass-btn" style="padding:8px 15px; border:1px solid #ddd; background:#f5f5f5; border-radius:4px;" onclick="editMask(null, '${m.id}')">+小号</button>` : ''}
+            </div>
+        `;
+        return div;
+    }
+
+    function switchMask(id) {
+        currentMaskId = id; saveData(); updateMaskIndicators(); renderMaskList();
+    }
+
+    let editingMaskId = null;
+    let editingParentId = null;
+
+    function editMask(id, parentId = null) {
+        editingMaskId = id; editingParentId = parentId;
+        const title = document.getElementById('mask-edit-title');
+        const delBtn = document.getElementById('m-delete-btn');
+        
+        if (id) {
+            const m = getMask(id);
+            title.innerText = m.isAlt ? "编辑小号" : "编辑主身份";
+            document.getElementById('m-name').value = m.name;
+            document.getElementById('m-wxid').value = m.wxid;
+            document.getElementById('m-avatar').value = m.avatar || '';
+            document.getElementById('m-bg').value = m.momentsBg || '';
+            document.getElementById('m-persona').value = m.persona;
+            document.getElementById('m-expose-level').value = m.exposeLevel || "0";
+            delBtn.style.display = 'block';
+        } else {
+            title.innerText = parentId ? "新建小号" : "新建主身份";
+            document.getElementById('m-name').value = "";
+            document.getElementById('m-wxid').value = "";
+            document.getElementById('m-avatar').value = "";
+            document.getElementById('m-bg').value = "";
+            document.getElementById('m-persona').value = "";
+            document.getElementById('m-expose-level').value = "0";
+            delBtn.style.display = 'none';
+        }
+        openSubPage('mask-edit');
+    }
+
+    function saveMask() {
+        const name = document.getElementById('m-name').value.trim();
+        if (!name) return alert("名称不能为空");
+
+        const data = {
+            name, wxid: document.getElementById('m-wxid').value.trim(),
+            avatar: document.getElementById('m-avatar').value.trim(),
+            momentsBg: document.getElementById('m-bg').value.trim(),
+            persona: document.getElementById('m-persona').value.trim(),
+            exposeLevel: parseInt(document.getElementById('m-expose-level').value)
+        };
+
+        if (editingMaskId) {
+            Object.assign(getMask(editingMaskId), data);
+        } else {
+            data.id = 'm_' + Date.now();
+            data.isAlt = !!editingParentId;
+            data.parentId = editingParentId;
+            myMasks.push(data);
+            if (!currentMaskId) switchMask(data.id);
+        }
+        saveData(); closeSubPage();
+    }
+
+    function deleteMask() {
+        if (!editingMaskId) return;
+        if (myMasks.length === 1) return alert("至少保留一个身份！");
+        if (confirm("确定删除该身份吗？如果是大号，其下的小号也会被一并删除！聊天记录也会消失。")) {
+            myMasks = myMasks.filter(m => m.id !== editingMaskId && m.parentId !== editingMaskId);
+            if (!getMask(currentMaskId)) currentMaskId = myMasks[0].id;
+            // 清理关联的会话
+            let deleteIds = [editingMaskId];
+            myMasks.filter(m => m.parentId === editingMaskId).forEach(alt => deleteIds.push(alt.id));
+            deleteIds.forEach(mId => {
+                Object.keys(chatSessions).forEach(k => {
+                    if(k.startsWith(mId + "::")) delete chatSessions[k];
+                });
+            });
+            saveData(); updateMaskIndicators(); closeSubPage();
+        }
+    }
+
+    // ============================================
+    // 5. 通讯录与 AI 交互
+    // ============================================
+    function renderContacts() {
+        const list = document.getElementById('contact-list-container');
+        list.innerHTML = '';
+        if (contacts.length === 0) { list.innerHTML = `<div style="text-align:center; padding:40px; color:var(--text-secondary); font-size:13px;">暂无AI角色<br>点击右上角 + 添加</div>`; return; }
+
+        contacts.sort((a,b) => a.name.localeCompare(b.name)).forEach(c => {
+            const el = document.createElement('div'); el.className = 'list-item'; el.onclick = () => openProfile(c.id);
+            let ava = `<div class="avatar">${c.name[0]}</div>`;
+            if (c.avatar) ava = `<div class="avatar" style="background-image: url('${c.avatar}')"></div>`;
+            el.innerHTML = `${ava}<div class="item-info"><div class="item-title">${c.name}</div><div class="item-subtitle">${c.bio||'暂无签名'}</div></div>`;
+            list.appendChild(el);
+        });
+    }
+
+    function saveNewContact() {
+        const name = document.getElementById('new-name').value.trim();
+        const persona = document.getElementById('new-persona').value.trim();
+        if(!name || !persona) return alert("姓名与 Prompt 不能为空");
+
+        contacts.push({
+            id: "char_" + Date.now(), name, avatar: document.getElementById('new-avatar').value.trim(),
+            bio: document.getElementById('new-bio').value || "这个人很懒...", persona
+        });
+        saveData(); renderContacts();
+        document.getElementById('new-name').value = document.getElementById('new-persona').value = document.getElementById('new-avatar').value = document.getElementById('new-bio').value = "";
+        closeSubPage();
+    }
+
+    function openProfile(charId) {
+        viewingContactId = charId;
+        const char = contacts.find(c => c.id === charId);
+        if(!char) return;
+        
+        const ava = document.getElementById('p-avatar');
+        if (char.avatar) { ava.style.backgroundImage = `url(${char.avatar})`; ava.innerText = ''; }
+        else { ava.style.backgroundImage = 'none'; ava.innerText = char.name[0]; }
+
+        document.getElementById('p-name').innerText = char.name;
+        document.getElementById('p-bio').innerText = char.bio;
+        document.getElementById('p-persona').innerText = char.persona;
+        openSubPage('profile');
+    }
+
+    function deleteContact() {
+        if(!viewingContactId) return;
+        if(confirm("确定删除这个 AI 角色及聊天记录吗？")) {
+            contacts = contacts.filter(c => c.id !== viewingContactId);
+            // 清理所有该角色的会话
+            Object.keys(chatSessions).forEach(k => {
+                if(k.endsWith("::" + viewingContactId)) delete chatSessions[k];
+            });
+            saveData(); renderContacts(); renderSessionList(); closeSubPage();
+        }
+    }
+
+    function startChatFromProfile() {
+        if (!viewingContactId) return;
+        closeSubPage(); openChat(viewingContactId); 
+    }
+
+    // ============================================
+    // 6. 聊天核心 (独立会话 & 修罗场)
+    // ============================================
+    function openChat(charId) {
+        currentChatId = charId;
+        const char = contacts.find(c => c.id === charId);
+        if(!char) return; 
+        document.getElementById('room-title').innerText = char.name;
+        document.getElementById('chat-input').value = '';
+        renderChatRoom(charId); openSubPage('chat-room');
+    }
+
+    function getSessionKey() {
+        return currentMaskId + "::" + currentChatId;
+    }
+
+    function renderChatRoom(charId) {
+        const container = document.getElementById('room-msgs');
+        container.innerHTML = '';
+        let key = currentMaskId + "::" + charId;
+        (chatSessions[key] ||[]).forEach(msg => appendMsgBubble(msg.content, msg.role));
+        scrollToBottom();
+    }
+
+    function appendMsgBubble(text, role) {
+        const container = document.getElementById('room-msgs');
+        const row = document.createElement('div');
+        row.className = `chat-msg-row ${role === 'user' ? 'right' : 'left'}`;
+        
+        let avatarUrl = '', firstLetter = '';
+        if (role === 'user') {
+            const m = getMask(currentMaskId);
+            avatarUrl = m.avatar; firstLetter = m.name[0];
+        } else {
+            const char = contacts.find(c => c.id === currentChatId);
+            if(char){ avatarUrl = char.avatar; firstLetter = char.name[0]; } else firstLetter='A';
+        }
+        
+        let avaHtml = `<div class="avatar" style="width:40px;height:40px;">${firstLetter}</div>`;
+        if (avatarUrl) avaHtml = `<div class="avatar" style="width:40px;height:40px;background-image:url('${avatarUrl}')"></div>`;
+
+        row.innerHTML = `
+            ${avaHtml}
+            <div class="msg-bubble ${role === 'user' ? 'right' : 'left'}">
+                ${text.replace(/\n/g, '<br>')}
+            </div>
+        `;
+        container.appendChild(row);
+    }
+
+    function scrollToBottom() { const b = document.getElementById('room-msgs'); b.scrollTop = b.scrollHeight; }
+
+    async function sendMsg() {
+        const text = document.getElementById('chat-input').value.trim();
+        if(!text || !currentChatId) return;
+        if(!config.apiKey) { alert("请先在设置中配置 API Key。"); openApp('settings'); return; }
+
+        const char = contacts.find(c => c.id === currentChatId);
+        appendMsgBubble(text, 'user');
+        document.getElementById('chat-input').value = '';
+        scrollToBottom();
+
+        let sKey = getSessionKey();
+        if (!chatSessions[sKey]) chatSessions[sKey] = [];
+        chatSessions[sKey].push({ role: 'user', content: text });
+        saveData();
+
+        const row = document.createElement('div');
+        row.className = 'chat-msg-row left';
+        row.innerHTML = `<div class="msg-bubble left">正在输入...</div>`;
+        document.getElementById('room-msgs').appendChild(row);
+        scrollToBottom();
+
+        try {
+            // === 核心：生成带修罗场逻辑的 System Prompt ===
+            const cm = getMask(currentMaskId);
+            let sys = `${char.persona}\n\n=== 核心系统规则 ===\n`;
+            sys += `1. 当前与你对话的用户名字是：“${cm.name}”。\n2. 用户的设定：${cm.persona}\n`;
+
+            let checkPhone = (cm.exposeLevel === 2); // 是否开启查手机模式
+
+            // 1. 处理身份掉马甲逻辑
+            if (cm.exposeLevel > 0) {
+                let otherMasks = myMasks.filter(m => m.id !== cm.id);
+                if (otherMasks.length > 0) {
+                    sys += `\n[🔥系统机密情报 - 请务必在对话中自然表现出来！🔥]\n`;
+                    sys += `你通过某种方式惊人地发现，和你聊天的这个“${cm.name}”，其实还有着另外的隐秘身份马甲！\n`;
+                    otherMasks.forEach(om => {
+                        sys += `- 隐秘身份: “${om.name}”，人设是: “${om.persona}”。\n`;
+                    });
+
+                    if (checkPhone) {
+                        sys += `\n更致命的是，你偷看到了对方使用隐秘身份时的近期私密聊天记录！记录如下：\n`;
+                        otherMasks.forEach(om => {
+                            let omKeys = Object.keys(chatSessions).filter(k => k.startsWith(om.id + "::"));
+                            omKeys.forEach(k => {
+                                let cId = k.split("::")[1];
+                                let cChar = contacts.find(c => c.id === cId);
+                                let cName = cChar ? cChar.name : "某人";
+                                let msgs = chatSessions[k].slice(-5);
+                                if (msgs.length > 0) {
+                                    sys += `\n【使用身份“${om.name}”与 ${cName} 的私密聊天记录】:\n`;
+                                    msgs.forEach(m => { let speaker = m.role === 'user' ? om.name : cName; sys += `${speaker}: ${m.content}\n`; });
+                                }
+                            });
+                        });
+                    } else {
+                        sys += `\n请巧妙地在对话中暗示你发现了ta的真实身份，或者直接拆穿ta！\n`;
+                    }
+                }
+            }
+
+            // 2. 处理海王朋友圈查手机逻辑（即使是大号也能查出绿帽）
+            let relevantMaskIds = checkPhone ? myMasks.map(m=>m.id) : [cm.id]; 
+            let recentMoms = userMoments.filter(mom => mom.isUser && relevantMaskIds.includes(mom.maskId)).slice(-5);
+            
+            if (recentMoms.length > 0) {
+                sys += `\n【用户近期的朋友圈动态情报】:\n`;
+                recentMoms.forEach(mom => {
+                    let mask = getMask(mom.maskId);
+                    let maskName = mask ? mask.name : "未知身份";
+                    let text = mom.content;
+                    if (mom.image) text += "[附带了一张图片]"; // 图片转为文本提示，防token爆炸
+                    
+                    let isVisible = true;
+                    if (mom.visibility === 'private') isVisible = false;
+                    else if (mom.visibility === 'only' && (!mom.visibleTo || !mom.visibleTo.includes(currentChatId))) isVisible = false;
+                    else if (mom.visibility === 'except' && mom.visibleTo && mom.visibleTo.includes(currentChatId)) isVisible = false;
+
+                    if (isVisible) {
+                        sys += `- (公开可见) 身份[${maskName}] 发了朋友圈: "${text}"\n`;
+                    } else if (checkPhone) {
+                        // 爆点：AI 查手机发现自己被屏蔽，或者用户仅对别人可见发了朋友圈！
+                        let hiddenReason = "";
+                        if (mom.visibility === 'only') {
+                            let targetNames = mom.visibleTo.map(id => {
+                                let c = contacts.find(cc=>cc.id===id); return c ? c.name : id;
+                            }).join(", ");
+                            hiddenReason = `(⚠️这条朋友圈屏蔽了你！仅对 [${targetNames}] 可见！ta背着你发的内容)`;
+                        } else if (mom.visibility === 'except') {
+                            hiddenReason = `(⚠️这条朋友圈故意把你分在不可见的分组里！刻意不让你看！)`;
+                        } else {
+                            hiddenReason = `(这是对方的私密朋友圈，但被你发现了！)`;
+                        }
+                        sys += `- 🚨[修罗场绝密发现] 身份[${maskName}] 发了朋友圈: "${text}" ${hiddenReason}\n`;
+                    }
+                });
+                if (checkPhone) {
+                    sys += `\n[系统红牌警告：你刚刚通过查手机查出了上面的秘密！看到那些故意屏蔽你、或只发给别人的朋友圈，请严格读取角色面具，正常角色语气的质问！！]\n`;
+                }
+            }
+
+            // === 提取此房间当前身份的聊天历史 ===
+            // === 提取此房间当前身份的聊天历史 ===
+            const contextMsg = chatSessions[sKey].slice(-20).map(m => ({
+                role: m.role, content: m.content 
+            }));
+
+            const messages =[ { role: "system", content: sys }, ...contextMsg ];
+            let endpoint = config.baseUrl.replace(/\/$/, "") + (config.baseUrl.includes('/chat/completions')?"":"/chat/completions");
+
+            const res = await fetch(endpoint, {
+                method: "POST", headers: { "Content-Type": "application/json", "Authorization": `Bearer ${config.apiKey}` },
+                body: JSON.stringify({ model: config.model, messages: messages, temperature: config.temperature })
+            });
+            const data = await res.json();
+            row.remove();
+
+            if (data.choices && data.choices.length > 0) {
+                const reply = data.choices[0].message.content;
+                appendMsgBubble(reply, 'assistant');
+                chatSessions[sKey].push({ role: 'assistant', content: reply });
+                saveData(); scrollToBottom();
+            } else appendMsgBubble("Error: " + (data.error?.message || JSON.stringify(data)), 'assistant');
+
+        } catch (e) {
+            row.remove(); appendMsgBubble("网络错误: " + e.message, 'assistant');
+        }
+    }
+
+    document.getElementById('chat-input').addEventListener('keydown', e => {
+        if(e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); }
+    });
+
+    function renderSessionList() {
+        const list = document.getElementById('chat-session-list');
+        list.innerHTML = '';
+        // 过滤出当前面具的会话
+        const activeKeys = Object.keys(chatSessions).filter(k => k.startsWith(currentMaskId + "::"));
+        
+        if (activeKeys.length === 0) return list.innerHTML = `<div style="text-align:center; padding:30px; color:var(--text-secondary); font-size:13px;">暂无聊天</div>`;
+
+        activeKeys.forEach(k => {
+            const charId = k.split("::")[1];
+            const char = contacts.find(c => c.id === charId); if (!char) return; 
+            const msgs = chatSessions[k], lastMsg = msgs[msgs.length - 1];
+            if(!lastMsg) return;
+            
+            const el = document.createElement('div'); el.className = 'list-item'; el.onclick = () => openChat(charId);
+            let ava = char.avatar ? `<div class="avatar" style="background-image: url('${char.avatar}')"></div>` : `<div class="avatar">${char.name[0]}</div>`;
+            el.innerHTML = `${ava}<div class="item-info"><div class="item-title">${char.name}</div><div class="item-subtitle">${lastMsg.content}</div></div>`;
+            list.appendChild(el);
+        });
+    }
+
+    // ============================================
+    // 7. 朋友圈系统
+    // ============================================
+    function renderMoments() {
+        const list = document.getElementById('moments-list');
+        list.innerHTML = '';
+        
+        const cm = getMask(currentMaskId);
+        const bgImg = cm.momentsBg || "";
+        let avaHtml = `<div style="width:100%;height:100%;background:#333;display:flex;align-items:center;justify-content:center;color:#fff;font-size:24px;">${cm.name[0]}</div>`;
+        if (cm.avatar) avaHtml = `<img src="${cm.avatar}" style="width:100%;height:100%;object-fit:cover;">`;
+
+        const header = document.createElement('div');
+        header.style.height = "300px"; header.style.position = "relative"; header.style.marginBottom = "40px";
+        let nameColor = "#333", textShadow = "none";
+        if (bgImg) {
+            header.style.backgroundImage = `url(${bgImg})`; header.style.backgroundSize = "cover"; header.style.backgroundPosition="center";
+            nameColor = "white"; textShadow = "0 1px 3px rgba(0,0,0,0.8)";
+        } else { header.style.background = "#ffffff"; }
+
+        header.innerHTML = `
+            <div style="position:absolute; bottom:-20px; right:20px; display:flex; gap:10px; align-items:flex-end;">
+                <span style="color:${nameColor}; font-weight:bold; font-size:18px; margin-bottom:10px; text-shadow:${textShadow};">${cm.name}</span>
+                <div style="width:70px; height:70px; border-radius:6px; background:rgba(255,255,255,0.8); overflow:hidden; border:2px solid #ddd; box-shadow: 0 2px 10px rgba(0,0,0,0.1);">${avaHtml}</div>
+            </div>`;
+        list.appendChild(header);
+
+        const allMoms =[...userMoments].reverse(); 
+        if (allMoms.length === 0) list.innerHTML += `<div style="text-align:center; color:var(--text-secondary); padding:20px;">这里空空如也</div>`;
+
+        allMoms.forEach(m => {
+            let author = m.isUser ? getMask(m.maskId) : contacts.find(c=>c.id===m.maskId);
+            if (!author) return;
+            
+            // 可见性标签
+            let visHtml = '';
+            if (m.isUser && m.visibility) {
+                if (m.visibility === 'private') visHtml = `<span style="font-size:11px; color:#999; margin-left:8px;">🔒 私密</span>`;
+                else if (m.visibility === 'only') visHtml = `<span style="font-size:11px; color:#999; margin-left:8px;">👥 部分可见</span>`;
+                else if (m.visibility === 'except') visHtml = `<span style="font-size:11px; color:#999; margin-left:8px;">🛡️ 屏蔽部分人</span>`;
+            }
+
+            // 图片渲染
+            let imgHtml = '';
+            if (m.image) {
+                imgHtml = `<img src="${m.image}" style="max-width:80%; max-height:200px; border-radius:4px; margin-top:8px; display:block; object-fit:cover;">`;
+            }
+
+            // 操作按钮
+            let actionHtml = '';
+            if (m.isUser) {
+                actionHtml = `
+                    <span style="color:#576b95; font-size:12px; cursor:pointer; margin-right:15px;" onclick="openPostMoment('${m.id}')">编辑</span>
+                    <span style="color:#fa5151; font-size:12px; cursor:pointer;" onclick="deleteMoment('${m.id}')">删除</span>
+                `;
+            }
+
+            const div = document.createElement('div');
+            div.style.display = "flex"; div.style.gap = "12px"; div.style.padding = "15px"; div.style.borderBottom = "1px solid rgba(0,0,0,0.05)";
+            let ava = `<div class="avatar" style="width:40px;height:40px;">${author.name[0]}</div>`;
+            if (author.avatar) ava = `<div class="avatar" style="width:40px;height:40px;background-image:url(${author.avatar})"></div>`;
+
+            div.innerHTML = `
+                ${ava}
+                <div style="flex:1;">
+                    <div style="color:#576b95; font-weight:600; font-size:15px; margin-bottom:5px;">${author.name} ${visHtml}</div>
+                    <div style="color:var(--text-color); font-size:15px; line-height:1.4; word-wrap:break-word;">${m.content.replace(/\n/g,'<br>')}</div>
+                    ${imgHtml}
+                    <div style="margin-top:10px; display:flex; justify-content:space-between; align-items:center;">
+                        <span style="font-size:12px; color:var(--text-secondary);">${new Date(m.time).toLocaleString()}</span>
+                        <div>${actionHtml}</div>
+                    </div>
+                </div>
+            `;
+            list.appendChild(div);
+        });
+    }
+    let editingMomentId = null;
+
+    function openPostMoment(id = null) {
+        editingMomentId = id;
+        document.getElementById('moment-img-preview').style.display = 'none';
+        document.getElementById('moment-img-preview').src = '';
+        document.getElementById('moment-img-b64').value = '';
+        document.getElementById('moment-img-upload').value = '';
+        
+        // 渲染海王分组联系人列表
+        const cContainer = document.getElementById('moment-contacts-container');
+        cContainer.innerHTML = '';
+        contacts.forEach(c => {
+            cContainer.innerHTML += `<label style="display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:14px;"><input type="checkbox" class="moment-contact-cb" value="${c.id}">${c.name}</label>`;
+        });
+
+        if (id) {
+            document.getElementById('post-moment-title').innerText = "编辑动态";
+            const m = userMoments.find(x => x.id === id);
+            document.getElementById('moment-content').value = m.content;
+            if (m.image) {
+                document.getElementById('moment-img-preview').src = m.image;
+                document.getElementById('moment-img-preview').style.display = 'block';
+                document.getElementById('moment-img-b64').value = m.image;
+            }
+            document.getElementById('moment-visibility').value = m.visibility || 'all';
+            toggleMomentContacts();
+            
+            if (m.visibleTo && m.visibleTo.length > 0) {
+                document.querySelectorAll('.moment-contact-cb').forEach(cb => {
+                    if (m.visibleTo.includes(cb.value)) cb.checked = true;
+                });
+            }
+        } else {
+            document.getElementById('post-moment-title').innerText = "发动态";
+            document.getElementById('moment-content').value = "";
+            document.getElementById('moment-visibility').value = "all";
+            toggleMomentContacts();
+        }
+        openSubPage('post-moment');
+    }
+
+    function toggleMomentContacts() {
+        const v = document.getElementById('moment-visibility').value;
+        document.getElementById('moment-contacts-container').style.display = (v === 'only' || v === 'except') ? 'block' : 'none';
+    }
+
+    // 自动压缩图片，避免挤爆 Token (保存Base64仅供UI展示)
+    function handleMomentImage(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = new Image();
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                let w = img.width, h = img.height;
+                const MAX = 600; // 强力压缩分辨率
+                if(w > h && w > MAX) { h *= MAX/w; w = MAX; }
+                else if(h > MAX) { w *= MAX/h; h = MAX; }
+                canvas.width = w; canvas.height = h;
+                canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                const b64 = canvas.toDataURL('image/jpeg', 0.6); // 降低质量压缩
+                document.getElementById('moment-img-preview').src = b64;
+                document.getElementById('moment-img-preview').style.display = 'block';
+                document.getElementById('moment-img-b64').value = b64;
+            }
+            img.src = e.target.result;
+        }
+        reader.readAsDataURL(file);
+    }
+
+    function saveMoment() {
+        const text = document.getElementById('moment-content').value.trim();
+        const img = document.getElementById('moment-img-b64').value;
+        if(!text && !img) return;
+
+        const visibility = document.getElementById('moment-visibility').value;
+        let visibleTo =[];
+        if (visibility === 'only' || visibility === 'except') {
+            document.querySelectorAll('.moment-contact-cb:checked').forEach(cb => visibleTo.push(cb.value));
+        }
+
+        if (editingMomentId) {
+            const m = userMoments.find(x => x.id === editingMomentId);
+            m.content = text;
+            m.image = img;
+            m.visibility = visibility;
+            m.visibleTo = visibleTo;
+        } else {
+            userMoments.push({ 
+                id: 'mom_'+Date.now(), 
+                isUser: true, 
+                maskId: currentMaskId, 
+                content: text, 
+                image: img,
+                visibility: visibility,
+                visibleTo: visibleTo,
+                time: Date.now() 
+            });
+        }
+        saveData();
+        closeSubPage();
+        renderMoments(); 
+    }
+
+    function deleteMoment(id) {
+        if(confirm("确定删除这条朋友圈吗？")) {
+            userMoments = userMoments.filter(m => m.id !== id);
+            saveData();
+            renderMoments();
+        }
+    }
+
+</script>
+</body>
+</html>
